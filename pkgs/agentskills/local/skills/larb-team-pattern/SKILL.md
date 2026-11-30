@@ -213,6 +213,33 @@ Create a recurring Paseo heartbeat for supervision.
 | **Unapproved commit or `.md` plan in worktree** | Flag immediately to Reviewer/Architect as a process violation; do not fix it yourself. |
 | **All checks green** | Update internal tracker / status report log only. **Do not message the agents.** |
 
+## Escalation path
+
+Keep the user out of implementation noise. Route blockers by tier:
+
+- **Tier 1 — Builder & Reviewer issues (autonomous):** When the Builder or Reviewer needs clarification, hits an ambiguous edge case, or gets stuck, route to the **Architect**—never directly to the user. The Architect resolves the issue autonomously (running feasibility probes if needed), updates the bead (`design` or `bd comment`), and unblocks the pair.
+- **Tier 2 — Architect questions (user input):** Only the **Architect** escalates product, scope, or design questions to the user, and always **through the Leader**. The Architect must never block on its own interactive user prompt; it sends the Leader a structured question payload (question, concise context, concrete options with tradeoffs, and a recommended default).
+- **Leader relay via Paseo question form:** Upon receiving an Architect escalation, the Leader sets the ticket state to `waiting_on_user` and presents the questions to the user using the active provider's native interactive question tool so Paseo renders its **Question Form Card**:
+  - **Claude Code:** `AskUserQuestion`
+  - **Codex:** `request_user_input`
+  - **OpenCode:** `question`
+  - Keep question text and option labels unwrapped (no mid-sentence `\n` breaks). If the Leader's provider does not support Paseo's question card, fall back to asking in plain chat text.
+  - Once the user submits, the Leader returns the answers verbatim to the Architect, who records the decision in the bead and resumes work.
+
+*(Direct Leader → User escalation is reserved strictly for unrecoverable quota exhaustion or host/tool permission blocks.)*
+
+## Architect design intake & challenge gate
+
+Whenever the Architect receives a new design or feature-scoping request:
+
+1. **Grill relentlessly:** Invoke the **grilling** skill to surface and resolve all important grey areas (edge cases, failure modes, boundaries, acceptance criteria, non-goals) before finalizing a design or creating feature tickets. Batch clarifying questions and route them to the user through the Leader's question input form until all load-bearing ambiguities are closed.
+2. **Call out bad requests:** Actively audit every request and push back before designing if it is:
+   - **Inconsistent** with existing architecture, contracts, or active beads.
+   - **Infeasible** under current technical or platform constraints.
+   - **Contradicting the project's manifesto** or core invariants.
+   - **Problematic for security or maintainability** (weakened trust boundaries, brittle coupling, or excessive operational complexity).
+   Do not silently accommodate flawed requirements—state the concrete conflict, propose compliant alternatives, and escalate through the Leader's question form for an explicit user ruling.
+
 ## Leader status reports
 
 Deliver status reports to the user in tabular format covering **all in-progress tickets** and **all tickets closed since the last report**.
@@ -243,5 +270,7 @@ Example format:
 - Tests pass that cannot fail.  
 - Commits land without ACCEPT and instruction in one message.  
 - Ephemeral agents are archived before the Architect closes the epic and verifies a clean tree.
+- Builder or Reviewer questions are escalated to the user instead of being resolved autonomously by the Architect.
+- Architect asks the user directly (blocking its own tab) or accepts an ambiguous/problematic design request without running the grilling skill and challenge gate.
 
 Fix the topology or the brief, not the symptom.
