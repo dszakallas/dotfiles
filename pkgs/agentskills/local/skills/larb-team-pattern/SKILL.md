@@ -41,7 +41,7 @@ Paseo agent profiles encode provider, model, thinking level, mode, and feature v
 - File bug tickets (`-t bug`) only; never create feature tickets (route feature requests to the Architect). Keep beads and the progress tracker current.  
 - Run the structured supervision heartbeat: monitor liveness, context usage, git hygiene, active elapsed time vs. estimate, and repair-round counts.  
 - Enforce the dual-budget trigger (active time \>= 100% of `-e` OR repair rounds \>= 3\) using the Interrupt Protocol (`paseo stop <id>`), then escalate to the Architect.  
-- Monitor for quota errors and switch only the rate-limited agent lazily.  
+- Monitor for quota errors and switch only the rate-limited agent lazily. Immediately before creating a replacement, re-check the reset time and reload the original if it has recovered.
 - Archive ephemeral Reviewer and Builder agents only after the Architect completes the Epic Teardown Gate.  
 - Deliver tabular status reports to the user.  
 - Escalate to the user: product decisions, scope changes, unrecoverable quota blocks, genuine blockers.  
@@ -91,6 +91,18 @@ paseo archive <id>                        # retire an ephemeral agent after epic
 **Reuse, never duplicate.** A second active agent for the same role means conflicting instructions. If an agent is closed, reload it; if rate-limited, switch lazily to an alternate provider profile.
 
 Route by role: Leader \-\> Reviewer for implementation epics; Leader \-\> Architect for design and escalations; Reviewer \-\> Builder for tasks and findings.
+
+### Watch-loop guard (`notifyOnFinish`)
+
+**Failure mode:** Two agents hold `notifyOnFinish: true` on each other. Every turn completion wakes the peer; the peer replies with a no-op "standing by" or "." turn, which wakes the first again. Turns fire every few seconds, context and quota burn, and real supervision notifications are buried.
+
+**Pre-send checklist:**
+
+- Default to `notifyOnFinish: false` on every peer or supervisor message (CLI: `paseo send --no-wait`). Use `true` only for a one-shot completion callback on a task you are delegating and cannot be woken for by the peer's reply.
+- Never watch in both directions. A supervisor may watch a worker's completion; the worker must not watch the supervisor. Leader heartbeat/status prompts must not carry `notifyOnFinish: true` to agents that can message the Leader back.
+- Never send no-op acknowledgements to a watched peer: "standing by", "no change", "OK", ".". Each one completes a turn and can retrigger the peer.
+- Detect the loop: many no-change turns in minutes, repeated "standing by"/"." replies, agents described as "waiting on" each other, rapidly rising context, repeated wakeups.
+- Recover: stop messaging the peer and stop acknowledgement pings; reload, archive, or terminate the looping agent (its state belongs in the bead); recreate a fresh agent from the bead context; compact the supervisor session; resume with one-way watches and `notifyOnFinish: false`.
 
 ## Beads
 
@@ -148,6 +160,7 @@ A green gate means the suite passed, not that acceptance is met. Review the mapp
 
 Switch **only** the agent that hits a quota limit (or on explicit user request). Do not switch idle roles (e.g., do not replace the Architect when only the Reviewer hits quota).
 
+- **Re-check the clock immediately before creating a replacement.** Quota windows expire; the original agent may already be available again. Just before initializing a new agent, check the reset time and the original's state (`paseo inspect <id>`), then reload/resume the original if it can run. Create a counterpart only if the original is still rate-limited at that moment.
 - If a counterpart on an alternate provider already exists, revive it with `paseo agent reload <id>`. Otherwise, lazily create it from the alternate profile, detach it, and audit it with `paseo inspect <id>`.  
 - Stand the rate-limited agent down but leave it idle so switching back is instant.  
 - Decide explicitly whether to wait or switch. Waiting is fine for minutes, not hours: state the cost to the user rather than idling silently.
@@ -208,7 +221,7 @@ Create a recurring Paseo heartbeat for supervision.
 | **Context \>= 55% AND agent is idle** | Compact in place; send `"Re-read bead <id> and its design field before continuing."` |
 | **Context \>= 75% AND agent is busy** | Run `paseo stop <id>`, compact in place, and send the Resume Primer. |
 | **Active time \>= 100% of `-e` OR Repair rounds \>= 3** | Execute **Interrupt Protocol**; set ticket state to `paused_for_architect`; escalate to Architect. |
-| **Quota / 429 error detected** | Lazily spawn/reload counterpart for *only* the rate-limited role; audit with `paseo inspect`; send Cross-Provider Handoff Bundle; stand down old agent. |
+| **Quota / 429 error detected** | Immediately re-check the reset time and the original agent's state; if it has recovered, reload/resume it instead of replacing it. Otherwise lazily spawn/reload a counterpart for *only* the rate-limited role; audit with `paseo inspect`; send Cross-Provider Handoff Bundle; stand down old agent. |
 | **Stalled \>= 2 ticks (no quota error)** | Inspect `paseo logs <id>`. If deadlocked in Builder–Reviewer disagreement, execute Interrupt Protocol and route to Architect. If blocked on permissions/product choice, set `waiting_on_user` and escalate. |
 | **Unapproved commit or `.md` plan in worktree** | Flag immediately to Reviewer/Architect as a process violation; do not fix it yourself. |
 | **All checks green** | Update internal tracker / status report log only. **Do not message the agents.** |
@@ -265,6 +278,7 @@ Example format:
 - Reviewer blocks a ticket on out-of-scope improvements instead of logging deferrals.  
 - Active implementation time reaches 100% of the estimate or hits 3 repair rounds without halting via `paseo stop` for Architect review.  
 - Two active agents share a role.  
+- Two agents hold `notifyOnFinish: true` watches on each other and exchange no-op acknowledgement turns.
 - Live settings drift from the profiles.  
 - Rounds end "accepted" and the same defect returns under a new name.  
 - Tests pass that cannot fail.  
