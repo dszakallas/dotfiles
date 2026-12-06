@@ -8,15 +8,15 @@
 
 buildNpmPackage (finalAttrs: {
   pname = "open-pencil-mcp";
-  version = "0.16.0";
+  version = "0.17.0";
   __structuredAttrs = true;
 
   src = fetchzip {
     url = "https://registry.npmjs.org/@open-pencil/mcp/-/mcp-${finalAttrs.version}.tgz";
-    hash = "sha256-1ioYwDfjpleSshQj8LbzwEKfN4HkNRBlYU+aacav7VQ=";
+    hash = "sha256-lykquO+o1lRRW5xfWBMEo1mWbPeXUp3EHILSbOhvS8g=";
   };
 
-  npmDepsHash = "sha256-TQy0RMgOEC1PhH9rlt/+RMNAEIb9McZu8VgUzJK/11I=";
+  npmDepsHash = "sha256-YZ4jpGFOBWYWYqEDBdarsJAZH/jIKTP8+Vb5j/k2mH8=";
 
   postPatch = ''
     # npm tarball does not ship a lock file; vendor a generated one.
