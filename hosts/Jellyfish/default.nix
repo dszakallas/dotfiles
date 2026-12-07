@@ -105,6 +105,7 @@ in
         imports = [
           bikeshed.homeModules.base
           bikeshed.homeModules.git
+          bikeshed.homeModules.k8s
           bikeshed.homeModules.podman
           bikeshed-emacs.homeModules.emacs
           bikeshed.homeModules.github
@@ -128,12 +129,6 @@ in
             beads.packages.${system}.bd
           ]
           ++ (with pkgs; [
-            (fluxcd.withPlugins (p: [
-              p.schema
-              p.mirror
-              p.operator
-            ]))
-            fluxcd-operator
             ffmpeg
             asciinema
             awscli2
