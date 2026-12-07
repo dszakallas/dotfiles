@@ -146,36 +146,6 @@ in
           ]);
         };
 
-        programs.ssh.settings =
-          builtins.listToAttrs (
-            builtins.map
-              (name: {
-                name = "Match host ${name}";
-                value = {
-                  User = "gamer";
-                  IdentitiesOnly = true;
-                  IdentityFile = "~/.ssh/gamer@${name}";
-                  ForwardAgent = true;
-                  ServerAliveInterval = 5;
-                  SendEnv = [ "NIX_CONFIG" ];
-                };
-              })
-              [
-                "callisto"
-                #"amalthea"
-              ]
-          )
-          // {
-            "Match host sparkplug" = {
-              ForwardAgent = true;
-              IdentitiesOnly = true;
-              User = "david";
-              SendEnv = [ "NIX_CONFIG" ];
-              ServerAliveInterval = 5;
-              IdentityFile = "~/.ssh/sparkplug";
-            };
-          };
-
         programs.home-manager.enable = true;
 
         dotfiles.id = {
