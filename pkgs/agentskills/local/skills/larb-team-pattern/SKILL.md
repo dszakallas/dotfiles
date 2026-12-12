@@ -60,7 +60,7 @@ Paseo agent profiles encode provider, model, thinking level, mode, and feature v
 
 - Hand the Builder one task at a time with a precise brief.  
 - **Scope-Lock:** Reject implementation *only* for (a) unmet acceptance criteria in the bead, (b) a named Verification Rule violation, or (c) a genuine bug/regression. Out-of-scope improvements or architectural nice-to-haves must be logged via `bd comment` as deferrals—never used to block the current ticket.  
-- Send back for repair (capped at 3 rounds per ticket), or accept and update the bead.  
+- Send back for repair (capped at 3 rounds per ticket), or accept and update the bead; the Reviewer alone decides whether the same message also carries the commit instruction.
 - Assign the next task in the epic.  
 - Escalate design-soundness problems, 3rd-round repair failures, and technical blocks (quota, permissions) to the Leader.  
 - Request Architect epic review before declaring the epic complete.
@@ -137,7 +137,7 @@ Record in the bead: acceptance criteria, the design, deferrals with reasons, and
 
 ## Commit gate
 
-A Builder commits only when the Reviewer's **same message** contains ACCEPT **and** an explicit commit instruction. Plan acceptance is not implementation acceptance.
+A Builder commits only when the Reviewer's **same message** contains ACCEPT **and** an explicit commit instruction. Plan acceptance is not implementation acceptance. Whether to include the commit instruction is the Reviewer's decision alone; it does not require the Leader's acceptance or sign-off, and the Reviewer must not wait for one.
 
 Two commits in one round are fine when a fix belongs to another bead: split by files or hunks, prove the first commit standalone, then the feature.
 
