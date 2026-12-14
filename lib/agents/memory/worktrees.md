@@ -1,8 +1,9 @@
 ## Worktrees
 
-Worktrees are project directories located in `~/Worktrees`. Each worktree has a git repository associated with it,
-e.g it was created with `git clone` or `git worktree add`. You should treat each worktree as a separate project and
-follow best practices when working with git repositories.
+Worktrees are project directories located under `~/Worktrees` and `~/.paseo/worktrees`. Manage them with
+`git project` (see the `git-project` skill). Manage submodules in these worktrees with `git project submodule`
+instead of `git submodule`. Treat each worktree as a separate project and follow best practices when working with
+git repositories.
 
 ### Basics
 

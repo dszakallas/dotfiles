@@ -106,6 +106,19 @@ __git_project_refs() {
   _wanted refs expl 'start point' compadd -a refs
 }
 
+__git_project_submodules() {
+  local top
+  top=$(git rev-parse --show-toplevel 2>/dev/null) || return 1
+  [[ -f "$top/.gitmodules" ]] || return 1
+
+  local -a paths
+  paths=( ${(f)"$(git config -f "$top/.gitmodules" --get-regexp '^submodule\..*\.path$' 2>/dev/null | sed 's/^[^ ]* //')"} )
+  (( ${#paths} )) || return 1
+
+  local expl
+  _wanted submodules expl 'submodule path' compadd -a paths
+}
+
 __git_project_subcommands() {
   local -a commands
   commands=(
@@ -114,10 +127,21 @@ __git_project_subcommands() {
     'delete:Delete a managed bare repository'
     'migrate:Convert existing checkouts into managed bare-repo layout'
     'worktree:Manage worktrees for a project'
+    'submodule:Manage flat worktree-backed submodules'
     'get-reponame:Print managed project name for current worktree'
     'help:Show usage summary'
   )
   _describe -t commands 'git project command' commands
+}
+
+__git_project_submodule_subcommands() {
+  local -a subcommands
+  subcommands=(
+    'status:Show status of submodules in the current worktree'
+    'update:Attach missing submodules and update attached checkouts'
+    'add:Add a new submodule backed by a flat bare repository'
+  )
+  _describe -t subcommands 'submodule subcommand' subcommands
 }
 
 __git_project_worktree_subcommands() {
@@ -148,6 +172,7 @@ _git-project() {
             '(--no-worktree --worktree-name)--no-worktree[create bare repository without initial worktree]' \
             '(--no-worktree --worktree-name)--worktree-name=[name for initial worktree]:worktree name:' \
             '--no-beads[skip initializing shared Beads workspace]' \
+            '--no-submodules[skip attaching submodules in the initial worktree]' \
             '1:remote URL:' \
             '2:project name:'
           ;;
@@ -156,7 +181,8 @@ _git-project() {
             '(--all --no-worktree --worktree-name)--no-worktree[create bare repository without initial worktree]' \
             '(--all --no-worktree --worktree-name)--worktree-name=[name for initial worktree]:worktree name:' \
             '(--all)--no-beads[skip initializing shared Beads workspace]' \
-            '(--no-worktree --worktree-name --no-beads 1)--all[reinitialize all existing managed projects]' \
+            '(--all)--no-submodules[skip attaching submodules in the initial worktree]' \
+            '(--no-worktree --worktree-name --no-beads --no-submodules 1)--all[reinitialize all existing managed projects]' \
             '1:project name:__git_project_projects'
           ;;
         delete)
@@ -184,6 +210,7 @@ _git-project() {
                 add)
                   _arguments \
                     '--fetch[fetch remote branches before creating worktree]' \
+                    '--no-submodules[skip attaching submodules in the new worktree]' \
                     '1:project:__git_project_projects' \
                     '2:worktree name:' \
                     '3:start point:{__git_project_refs "$line[1]"}'
@@ -197,6 +224,36 @@ _git-project() {
                 list|ls)
                   _arguments \
                     '1:project:__git_project_projects'
+                  ;;
+              esac
+              ;;
+          esac
+          ;;
+        submodule)
+          _arguments -C \
+            '1: :__git_project_submodule_subcommands' \
+            '*::smarg:->smargs'
+          case "$state" in
+            smargs)
+              case "$words[1]" in
+                status)
+                  _arguments \
+                    '--recursive[descend into nested submodules]' \
+                    '*:submodule path:__git_project_submodules'
+                  ;;
+                update)
+                  _arguments \
+                    '--recursive[descend into nested submodules]' \
+                    '--fetch[fetch remote branches for each submodule repository]' \
+                    '*:submodule path:__git_project_submodules'
+                  ;;
+                add)
+                  _arguments \
+                    '--project=[explicit flat project name]:project:__git_project_projects' \
+                    '--name=[logical submodule name]:submodule name:' \
+                    '(-b --branch)'{-b,--branch}'=[branch to track and check out]:branch:' \
+                    '1:remote URL:' \
+                    '2:path:_directories'
                   ;;
               esac
               ;;

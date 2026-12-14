@@ -9,6 +9,10 @@ in
 
   profiles = lib'.importRec1 ./devenv args;
 
+  enterTest = ''
+    PATH="${pkgs.git}/bin:$PATH" bash ./pkgs/git-project/tests/submodules.sh
+  '';
+
   git-hooks.hooks.nixfmt = {
     excludes = [ "pkgs/npm/_.*\\.nix" ];
   };
