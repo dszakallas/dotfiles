@@ -91,6 +91,13 @@ __git_project_list_refs() {
   git -C "$target_repo" for-each-ref --format='%(refname:short)' refs/heads refs/remotes refs/tags 2>/dev/null
 }
 
+__git_project_list_submodules() {
+  local top
+  top=$(git rev-parse --show-toplevel 2>/dev/null) || return 0
+  [[ -f "$top/.gitmodules" ]] || return 0
+  git config -f "$top/.gitmodules" --get-regexp '^submodule\..*\.path$' 2>/dev/null | sed 's/^[^ ]* //'
+}
+
 __git_project_complete_words() {
   local cur="$1"
   shift
@@ -124,7 +131,7 @@ _git_project() {
   local rel=$((comp_cword - cmd_idx))
 
   if (( rel <= 1 )); then
-    __git_project_complete_words "$cur" "clone init delete migrate worktree get-reponame help"
+    __git_project_complete_words "$cur" "clone init delete migrate worktree submodule get-reponame help"
     return 0
   fi
 
@@ -153,7 +160,7 @@ _git_project() {
         return 0
       fi
       if [[ "$cur" == -* ]]; then
-        __git_project_complete_words "$cur" "--no-worktree --worktree-name --no-beads"
+        __git_project_complete_words "$cur" "--no-worktree --worktree-name --no-beads --no-submodules"
         return 0
       fi
       COMPREPLY=()
@@ -164,7 +171,7 @@ _git_project() {
         return 0
       fi
       if [[ "$cur" == -* ]]; then
-        __git_project_complete_words "$cur" "--all --no-worktree --worktree-name --no-beads"
+        __git_project_complete_words "$cur" "--all --no-worktree --worktree-name --no-beads --no-submodules"
         return 0
       fi
       if (( pos_idx == 0 )); then
@@ -215,7 +222,7 @@ _git_project() {
       case "$wt_subcmd" in
         add)
           if [[ "$cur" == -* ]]; then
-            __git_project_complete_words "$cur" "--fetch"
+            __git_project_complete_words "$cur" "--fetch --no-submodules"
             return 0
           fi
           if (( wt_pos_idx == 0 )); then
@@ -239,6 +246,44 @@ _git_project() {
           if (( wt_pos_idx == 0 )); then
             __git_project_complete_words "$cur" "$(__git_project_list_projects)"
           fi
+          ;;
+      esac
+      ;;
+    submodule)
+      local sm_subcmd="${comp_words[cmd_idx+2]:-}"
+      if (( rel == 2 )); then
+        __git_project_complete_words "$cur" "status update add"
+        return 0
+      fi
+      case "$sm_subcmd" in
+        status)
+          if [[ "$cur" == -* ]]; then
+            __git_project_complete_words "$cur" "--recursive"
+            return 0
+          fi
+          __git_project_complete_words "$cur" "$(__git_project_list_submodules)"
+          ;;
+        update)
+          if [[ "$cur" == -* ]]; then
+            __git_project_complete_words "$cur" "--recursive --fetch"
+            return 0
+          fi
+          __git_project_complete_words "$cur" "$(__git_project_list_submodules)"
+          ;;
+        add)
+          if [[ "$prev" == "--project" ]]; then
+            __git_project_complete_words "$cur" "$(__git_project_list_projects)"
+            return 0
+          fi
+          if [[ "$prev" == "--name" || "$prev" == "-b" || "$prev" == "--branch" ]]; then
+            COMPREPLY=()
+            return 0
+          fi
+          if [[ "$cur" == -* ]]; then
+            __git_project_complete_words "$cur" "--project --name -b --branch"
+            return 0
+          fi
+          COMPREPLY=()
           ;;
       esac
       ;;

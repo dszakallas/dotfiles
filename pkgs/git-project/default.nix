@@ -9,6 +9,14 @@
 }:
 
 let
+  # Fragments are concatenated in file name order; 90-main.sh calls main last.
+  sources = lib.filterAttrs (name: type: type == "regular" && lib.hasSuffix ".sh" name) (
+    builtins.readDir ./src
+  );
+  script = lib.concatMapStringsSep "\n" (name: builtins.readFile (./src + "/${name}")) (
+    lib.attrNames sources
+  );
+
   bin = writeShellApplication {
     name = "git-project";
     runtimeInputs = [
@@ -16,7 +24,7 @@ let
       coreutils
       bd
     ];
-    text = builtins.readFile ./git-project.sh;
+    text = script;
   };
 in
 symlinkJoin {

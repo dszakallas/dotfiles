@@ -199,6 +199,7 @@ in
                 sshIdentity = [ "sk1" ];
                 credential.enable = true;
               };
+              nitropie.enable = true;
             };
           };
           github = {

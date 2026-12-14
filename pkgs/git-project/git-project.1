@@ -3,15 +3,18 @@
 git-project \- Automate bare repositories, isolated agent worktrees, and Beads
 .SH SYNOPSIS
 .nf
-\fIgit project\fR clone [--no-worktree | --worktree-name <name>] [--no-beads] <remote-url> <project-name>
-\fIgit project\fR init [--no-worktree | --worktree-name <name>] [--no-beads] <project-name>
+\fIgit project\fR clone [--no-worktree | --worktree-name <name>] [--no-beads] [--no-submodules] <remote-url> [<project-name>]
+\fIgit project\fR init [--no-worktree | --worktree-name <name>] [--no-beads] [--no-submodules] <project-name>
 \fIgit project\fR init --all
 \fIgit project\fR delete [-f | --force] <project-name>
 \fIgit project\fR migrate [--dry-run] [--project-name <name>] [--keep-backup] [--fsck] <path>...
 \fIgit project\fR migrate --all [--yes] [--keep-backup] [--fsck]
-\fIgit project\fR worktree add [--fetch] <project-name> <wt-name> [start-point]
+\fIgit project\fR worktree add [--fetch] [--no-submodules] <project-name> <wt-name> [start-point]
 \fIgit project\fR worktree (remove | rm) [-f | --force] <project-name> <wt-name>
 \fIgit project\fR worktree (list | ls) <project-name>
+\fIgit project\fR submodule status [--recursive] [<path>...]
+\fIgit project\fR submodule update [--recursive] [--fetch] [<path>...]
+\fIgit project\fR submodule add [--project <name>] [--name <name>] [-b <branch>] <url> <path>
 \fIgit project\fR get-reponame
 \fIgit project\fR help
 .fi
@@ -34,15 +37,20 @@ Running \fBgit project --help\fR displays this manual page via Git's help
 dispatch, while \fBgit project help\fR prints the built-in usage summary.
 .SH COMMANDS
 .TP
-\fBclone\fR [--no-worktree | --worktree-name <name>] [--no-beads] <remote-url> <project-name>
+\fBclone\fR [--no-worktree | --worktree-name <name>] [--no-beads] [--no-submodules] <remote-url> [<project-name>]
 Clone \fI<remote-url>\fR as a bare repository at \fI<reposRoot>/<project-name>.git\fR,
 configure \fBremote.origin.fetch\fR to fetch all remote branches, create an
 initial worktree at \fI<worktreesRoot>/<project-name>\fR (unless \fB--no-worktree\fR
-or \fB--worktree-name\fR is given), and initialize a shared Beads workspace at
+or \fB--worktree-name\fR is given), initialize a shared Beads workspace at
 \fI<reposRoot>/<project-name>.git/.beads\fR with issue prefix
-\fI<project-name>\fR unless \fB--no-beads\fR is specified.
+\fI<project-name>\fR unless \fB--no-beads\fR is specified, and recursively
+attach any submodules as flat project worktrees unless \fB--no-submodules\fR
+is given.
+If \fI<project-name>\fR is omitted, it is resolved from \fBproject.<name>.url\fR
+or derived from the URL basename, refusing if an existing bare repository under
+\fI<reposRoot>\fR already matches \fI<remote-url>\fR.
 .TP
-\fBinit\fR [--no-worktree | --worktree-name <name>] [--no-beads] <project-name>
+\fBinit\fR [--no-worktree | --worktree-name <name>] [--no-beads] [--no-submodules] <project-name>
 .TQ
 \fBinit\fR --all
 Initialize a new bare repository (default branch \fBmain\fR) at
@@ -50,16 +58,20 @@ Initialize a new bare repository (default branch \fBmain\fR) at
 \fB--no-worktree\fR is given), and initialize a shared Beads workspace at
 \fI<reposRoot>/<project-name>.git/.beads\fR with issue prefix
 \fI<project-name>\fR unless \fB--no-beads\fR is specified.
-If \fI<reposRoot>/<project-name>.git\fR already exists, \fBinit\fR is idempotent
-and initializes the project's \fB.beads\fR database if it does not exist yet.
+If \fI<reposRoot>/<project-name>.git\fR already exists, \fBinit\fR is idempotent,
+creates a worktree if missing (attaching submodules unless \fB--no-submodules\fR
+is given), and initializes the project's \fB.beads\fR database if it does not
+exist yet.
 With \fB--all\fR, reinitializes every bare repository in \fI<reposRoot>\fR,
 creating any missing \fB.beads\fR databases.
 .TP
 \fBdelete\fR [-f | --force] <project-name>
 Delete the bare repository \fI<reposRoot>/<project-name>.git\fR (including its
-colocated \fB.beads\fR directory). Refuses to delete if active linked worktrees
-exist unless \fB-f\fR or \fB--force\fR is given, in which case every active
-worktree is removed first.
+colocated \fB.beads\fR directory). Refuses while any of the project's worktrees
+is checked out as a submodule inside another project's worktree (even with
+\fB--force\fR). Otherwise refuses while active linked worktrees exist unless
+\fB-f\fR or \fB--force\fR is given, in which case every active worktree (and
+any managed submodule checkouts inside it) is removed first.
 .TP
 \fBmigrate\fR [--dry-run] [--project-name <name>] [--keep-backup] [--fsck] <path>...
 .TQ
@@ -70,23 +82,52 @@ untracked and ignored files, stashes, local branches, and reflogs.
 With \fB--all\fR, scans \fI<worktreesRoot>\fR and prints a dry-run plan unless
 \fB--yes\fR is supplied.
 .TP
-\fBworktree add\fR [--fetch] <project-name> <wt-name> [start-point]
+\fBworktree add\fR [--fetch] [--no-submodules] <project-name> <wt-name> [start-point]
 Create a linked worktree at \fI<worktreesRoot>/<wt-name>\fR from
 \fI<reposRoot>/<project-name>.git\fR. With \fB--fetch\fR, runs
 \fBgit fetch --prune origin\fR first. If \fI[start-point]\fR is provided, creates
 branch \fI<wt-name>\fR at that start point; otherwise attaches an existing local
 branch, tracks \fBorigin/<wt-name>\fR, or creates a new branch \fI<wt-name>\fR.
+Recursively attaches any submodules as flat project worktrees unless
+\fB--no-submodules\fR is specified.
 .TP
 \fBworktree remove\fR [-f | --force] <project-name> <wt-name>
 .TQ
 \fBworktree rm\fR [-f | --force] <project-name> <wt-name>
-Remove the linked worktree \fI<worktreesRoot>/<wt-name>\fR. Pass \fB-f\fR or
-\fB--force\fR to remove a worktree with uncommitted changes.
+Remove the linked worktree \fI<worktreesRoot>/<wt-name>\fR. Any managed
+submodule checkouts inside it are removed first through their own bare
+repositories, deepest first. Without \fB--force\fR, refuses without removing
+anything if the worktree or any nested submodule checkout is dirty, or if an
+unmanaged submodule checkout is present.
 .TP
 \fBworktree list\fR <project-name>
 .TQ
 \fBworktree ls\fR <project-name>
 List worktrees registered with \fI<reposRoot>/<project-name>.git\fR.
+.TP
+\fBsubmodule status\fR [--recursive] [<path>...]
+Read-only, offline inspection of submodules in the current superproject
+worktree. Prints path, resolved project, resolution source
+(\fBconfig\fR, \fBgitmodules\fR, \fBurl-map\fR, \fBurl\fR, or \fBderived\fR),
+state (\fBattached\fR, \fBmissing\fR, \fBmoved\fR, \fBbroken\fR, \fBforeign\fR,
+optionally with \fB,active\fR drift), expected SHA, and actual SHA. Exits 0
+only when every selected submodule is \fBattached\fR at the recorded gitlink.
+.TP
+\fBsubmodule update\fR [--recursive] [--fetch] [<path>...]
+Attach missing submodules as detached linked worktrees of their flat bare
+repositories (creating missing bare repositories without Beads), move attached
+checkouts to the recorded gitlink via a non-forced detached checkout (detaching
+from a branch as \fBgit submodule update\fR does, but refusing to orphan an
+unreferenced detached commit or overwrite conflicting local changes), repair
+broken \fB.git\fR files via \fBgit worktree repair\fR, and keep stock-Git
+guards in place. Never deletes files or touches \fBforeign\fR checkouts.
+.TP
+\fBsubmodule add\fR [--project <name>] [--name <name>] [-b <branch>] <url> <path>
+Add a new submodule at \fI<path>\fR backed by a flat bare repository under
+\fI<reposRoot>\fR (without Beads), populate a detached worktree at \fI<path>\fR,
+write stock-Git guards, stage \fB.gitmodules\fR and the gitlink in the index,
+and recursively attach any nested submodules. Pass \fB--project\fR to record an
+explicit \fBsubmodule.<name>.project\fR mapping in \fB.gitmodules\fR.
 .TP
 \fBget-reponame\fR
 Print the managed project name for the current Git worktree.
@@ -106,12 +147,33 @@ of \fI<project-name>\fR. Mutually exclusive with \fB--no-worktree\fR.
 \fB--no-beads\fR
 For \fBclone\fR and \fBinit\fR, skip initializing a shared Beads workspace.
 .TP
+\fB--no-submodules\fR
+For \fBclone\fR, \fBinit\fR, and \fBworktree add\fR, skip automatically
+attaching submodules in the new worktree.
+.TP
 \fB-f\fR, \fB--force\fR
 For \fBdelete\fR and \fBworktree remove\fR, force removal of active or dirty
 worktrees.
 .TP
 \fB--fetch\fR
-For \fBworktree add\fR, fetch and prune \fBorigin\fR before creating the worktree.
+For \fBworktree add\fR and \fBsubmodule update\fR, fetch and prune \fBorigin\fR
+before updating.
+.TP
+\fB--recursive\fR
+For \fBsubmodule status\fR and \fBsubmodule update\fR, descend into nested
+submodules.
+.TP
+\fB--project\fR <name>
+For \fBsubmodule add\fR, specify the flat project name and record it as
+\fBsubmodule.<name>.project\fR in \fB.gitmodules\fR.
+.TP
+\fB--name\fR <name>
+For \fBsubmodule add\fR, set the logical submodule name in \fB.gitmodules\fR
+(defaults to \fI<path>\fR).
+.TP
+\fB-b\fR, \fB--branch\fR <branch>
+For \fBsubmodule add\fR, check out \fBorigin/<branch>\fR and record
+\fBsubmodule.<name>.branch\fR in \fB.gitmodules\fR.
 .TP
 \fB--all\fR
 For \fBmigrate\fR, inspect all directories under \fI<worktreesRoot>\fR. Dry-run by
@@ -134,6 +196,48 @@ For \fBmigrate\fR, keep a backup copy of the original \fB.git\fR directory under
 \fB--fsck\fR
 For \fBmigrate\fR, run \fBgit fsck --connectivity-only\fR after moving the
 repository.
+.SH SUBMODULES
+Each upstream repository maps to a single bare repository under
+\fI<reposRoot>\fR whether checked out at the top level or as a submodule inside
+one or more superproject worktrees. Submodule bare repositories created
+automatically by \fBsubmodule update\fR or \fBsubmodule add\fR do not
+initialize a Beads workspace.
+.SS Project resolution
+For each submodule, \fBgit-project\fR resolves the project name in order:
+.IP 1. 3
+\fBsubmodule.<name>.project\fR in the superproject Git configuration.
+.IP 2. 3
+\fBsubmodule.<name>.project\fR in \fB.gitmodules\fR (an unknown key ignored by
+stock Git).
+.IP 3. 3
+Global or local \fBproject.<project>.url\fR Git configuration entries matched
+by normalized URL (requiring a unique project name).
+.IP 4. 3
+Normalized URL match against \fBremote.origin.url\fR of existing
+\fI<reposRoot>/*.git\fR repositories (requiring a unique match). Relative URLs
+resolve against the superproject's upstream remote or \fBorigin\fR.
+.IP 5. 3
+Basename derived from the submodule URL. Fails if a bare repository with that
+name already exists with a different origin URL.
+.SS Stock Git guards and hazards
+Stock Git assumes active submodules store their Git directory under
+\fI$GIT_DIR/modules/<name>\fR. Running recursive commands
+(\fBcheckout\fR, \fBswitch\fR, \fBreset\fR, or \fBpull\fR with
+\fB--recurse-submodules\fR or \fBsubmodule.recurse=true\fR) on an active
+worktree-backed submodule rewrites its \fB.git\fR file to point into
+\fI$GIT_DIR/modules\fR, and \fBgit submodule update\fR on an unpopulated active
+submodule creates a private clone.
+.PP
+To prevent this, \fBgit-project\fR writes \fBsubmodule.active = :(literal).git-project/none\fR,
+\fBsubmodule.<name>.active = false\fR, and \fBsubmodule.<name>.update = none\fR
+to the superproject's common configuration. As a result, \fBgit submodule status\fR
+shows managed submodules with a \fB-\fR prefix; use
+\fBgit project submodule status\fR instead. Avoid running
+\fBgit submodule init <path>\fR, \fBgit submodule deinit\fR, or
+\fBgit submodule absorbgitdirs\fR on managed submodules. If an explicit
+\fBgit submodule init <path>\fR or recursive checkout happens anyway, running
+\fBgit project submodule update\fR deactivates the submodule again and repairs
+any broken \fB.git\fR pointer.
 .SH CONFIGURATION
 Locations are resolved in the following order of precedence:
 .SS Environment variables
@@ -151,6 +255,14 @@ Path to the bare repositories directory.
 .TP
 \fBproject.worktreesRoot\fR
 Path to the worktrees directory.
+.TP
+\fBproject.<name>.url\fR
+Map a repository URL (normalized across scheme, user, port, \fBinsteadOf\fR
+rewrites, and trailing \fB.git\fR) to the flat project name \fI<name>\fR for
+\fBclone\fR, \fBmigrate\fR, and \fBsubmodule\fR resolution. Read from global
+and system Git configuration (including \fB[include]\fR files), ignoring any
+unrelated local repository in the current working directory. May be repeated
+for multiple URLs pointing to the same project.
 .SS Defaults
 .TP
 \fBreposRoot\fR
