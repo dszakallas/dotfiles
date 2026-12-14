@@ -61,6 +61,10 @@ in
               # on personal workstation (containers are a different story)
               package = null;
             }
+            // lib.optionalAttrs (v == "vibe") {
+              # fails to compile
+              package = null;
+            }
             // lib.optionalAttrs (v == "claude") {
               settings = {
                 entries.attribution.value = {
@@ -80,6 +84,7 @@ in
           "antigravity"
           "opencode"
           "codex"
+          "vibe"
         ]
       )
       // {

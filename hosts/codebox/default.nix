@@ -22,6 +22,7 @@
     (import "${bikeshed-homelab}/modules/home/default/dszakallas.nix")
     (import "${bikeshed-homelab}/modules/home/default/dszakallas-kolobok.nix")
     (import "${bikeshed-homelab}/modules/home/default/github-user1.nix")
+    (import "${bikeshed-homelab}/modules/home/default/nitropie.nix")
     homeModules.id
     homeModules.git-project
   ];
@@ -74,6 +75,7 @@
           sshIdentity = [ "sk1" ];
           credential.enable = true;
         };
+        nitropie.enable = true;
       };
     };
 
