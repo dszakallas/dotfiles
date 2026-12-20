@@ -6,13 +6,13 @@
 
 python3Packages.buildPythonApplication rec {
   pname = "notebooklm-py";
-  version = "0.8.1";
+  version = "0.8.7";
   pyproject = true;
 
   src = fetchPypi {
     pname = "notebooklm_py";
     inherit version;
-    hash = "sha256-Q7pRqWCalTC/zZrQbBA17erEsOQBVqWn7n7jAmIWZs0=";
+    hash = "sha256-WaHSa4fG/uPOGAnrs/+zZDVWf9qzVefkd1Gojk6+eXY=";
   };
 
   build-system = with python3Packages; [
@@ -25,6 +25,8 @@ python3Packages.buildPythonApplication rec {
     click
     rich
     filelock
+    idna
+    typing-extensions
   ];
 
   optional-dependencies = with python3Packages; {
