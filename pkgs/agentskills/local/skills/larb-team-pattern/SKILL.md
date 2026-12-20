@@ -50,24 +50,32 @@ Paseo agent profiles encode provider, model, thinking level, mode, and feature v
 **Architect**
 
 - Design epics: store the design and plan in the owning bead's `design` field (not as markdown files in the worktree), create the ticket breakdown, and record acceptance criteria.  
+- Factor shared seams first: when 2+ child tickets need the same infrastructure (parsing/schema validation, DB RAII helpers, process/temp-file wrappers, shared lookups), assign the shared module to an early foundation ticket instead of letting vertical slices reinvent it.  
+- Record a **Standards & Invariants** section in the epic's `design` field (existing helpers to reuse, formatter/linter commands, localization/logging/RBAC/portability rules, UI-thread constraints, and build-target boundaries) so the Reviewer can attach them to Builder briefs.  
+- Tie every temporary test hook or shortcut verb to an explicit removal AC on the ticket that lands the real production path.  
 - Checkpoint decisions, open questions, and milestone progress to beads immediately so a lazily-spawned counterpart can cold-start cleanly if quota hits.  
 - Create all feature tickets (`-t feature`) and supply time estimates (`-e <minutes>`) for every feature ticket; only the Architect adds feature tickets.  
 - Run short feasibility probes with ephemeral subagents, web research, and GitHub search.  
 - Review dual-budget escalations: decide whether the in-flight implementation matches the specification or has diverged from the design; edit estimates, change/add/remove tickets, or ask the user for input before the loop resumes.  
-- Execute Epic Closeout: verify all child beads are closed, acceptance criteria are met, `git status --short` is clean, and `bd dolt push` succeeds. If revision is needed, file follow-up bug tickets and send the work back through the Reviewer; if accepted, close the epic bead (`bd close <epic_id>`) and notify the Leader.
+- Execute Epic Closeout: verify all child beads are closed, the Whole-Epic Review Gate has passed with no open High/Medium findings, acceptance criteria are met, `git status --short` is clean, and `bd dolt push` succeeds. If revision is needed, file follow-up bug tickets and send the work back through the Reviewer; if accepted, close the epic bead (`bd close <epic_id>`) and notify the Leader.
 
 **Reviewer**
 
-- Hand the Builder one task at a time with a precise brief.  
-- **Scope-Lock:** Reject implementation *only* for (a) unmet acceptance criteria in the bead, (b) a named Verification Rule violation, or (c) a genuine bug/regression. Out-of-scope improvements or architectural nice-to-haves must be logged via `bd comment` as deferrals—never used to block the current ticket.  
+- Hand the Builder one task at a time with a precise brief that names the existing repo helpers/files to reuse and the epic's **Standards & Invariants** that apply to the ticket.  
+- **Two-axis review:** Inspect every submission along both axes:
+  1. *Spec & edge cases:* item-by-item AC mapping, failure/rollback/RBAC/empty-state paths, and reading the implementation of existing widgets/APIs invoked in the diff (do not assume constructor or lifecycle behavior from names alone).
+  2. *Standards & diff hygiene:* every named Verification Rule, formatter/lint compliance, dead/shadowed code, silent error swallowing, and cross-file duplication against earlier commits in the epic.
+- **Scope-Lock:** Reject implementation *only* for (a) unmet acceptance criteria in the bead, (b) a named Verification Rule violation, or (c) a genuine bug/regression. Out-of-scope improvements or architectural nice-to-haves must be logged via `bd comment` *and* tracked in a linked bead (or a downstream ticket's AC for temporary scaffolding)—never used to block the current ticket and never left untracked.  
 - Send back for repair (capped at 3 rounds per ticket), or accept and update the bead; the Reviewer alone decides whether the same message also carries the commit instruction.
 - Assign the next task in the epic.  
 - Escalate design-soundness problems, 3rd-round repair failures, and technical blocks (quota, permissions) to the Leader.  
-- Request Architect epic review before declaring the epic complete.
+- Request the Whole-Epic Review Gate and Architect epic review before declaring the epic complete.
 
 **Builder**
 
-- Implement the task the Reviewer sent; commit only on instruction; report the diff, gate result, and acceptance mapping.  
+- **Pre-flight survey:** Before writing code, inspect adjacent files, existing shared utilities, the implementation and call sites of widgets/APIs you will call, and repo conventions (formatters/linters, build target splits, transaction/error patterns, AGENTS.md, CONTRIBUTING.md, etc).  
+- Implement the task the Reviewer sent, extending shared helpers rather than copy-pasting across tickets; commit only on instruction; report the diff, gate result, and acceptance mapping.  
+- **Pre-handoff self-audit:** Before handing off to the Reviewer, run the repo's formatter/linter, review `git diff` for duplicated helpers, shadowed members, dead code, silent error swallowing, and host-state leaks in tests, and confirm negative-path tests exist.  
 - Repair from Reviewer feedback in the same session.
 
 ## Communication
@@ -146,13 +154,18 @@ Two commits in one round are fine when a fix belongs to another bead: split by f
 Attach these to every brief; reject against the named rule:
 
 - **A test must bite.** Break the protected line, watch the test fail, restore, watch it pass. Report both directions.  
-- **UI-observable behaviour needs a UI test.** No calling services or repositories inside `page.evaluate` to simulate a user action.  
+- **UI-observable behaviour needs a UI test.** No calling services or repositories inside `page.evaluate` (or synthetic UI-test shortcut verbs) to bypass a real user action.  
 - **A count or existence check that can be vacuously true is not an assertion.**  
 - **Local state is never proof of an authoritative write.** Publish after the authority acknowledges; restore committed state on refusal.  
 - **Stale async responses never overwrite newer state.** Capture identity or epoch, drop on mismatch.  
 - **Never re-run a failing test to reclassify it.** A non-reproducing failure is unexplained, not a flake.  
 - **No weakened assertions, widened timeouts, or retries to reach green.**  
-- **No unit-test proxies for user-visible acceptance.** Unit tests may cover pure logic; the user path needs a browser test.
+- **No unit-test proxies for user-visible acceptance.** Unit tests may cover pure logic.  
+- **Reuse before duplicating.** Do not copy-paste helpers that exist in the repo or earlier epic tickets—extend the shared utilities instead.  
+- **No test scaffolding in shipped targets.** Test hooks, debug globals, and temporary test-only UI verbs must stay out of production binaries (or be removed in the ticket that lands the real entry point).  
+- **Repo standards and portability are gate requirements.** Match the repo's formatter and linter, localization, logging, naming, etc conventions; never swallow errors silently.  
+- **Boundary and resource safety.** Use of secure programming practices, correct resource management, identify memory leaks, and busy CPU loops.  
+- **Negative paths require tests.** Parsers, validators, persistence layers, and error/RBAC branches need malformed-input and failure-case tests alongside happy paths; tests must isolate host state and clean up temporary artifacts.
 
 A green gate means the suite passed, not that acceptance is met. Review the mapping item by item, naming the test that proves it.
 
@@ -192,10 +205,11 @@ Take `sessionId` from the agent's runtime info. Compact at idle boundaries aroun
 
 ## Epic teardown gate
 
-Ephemeral Reviewer and Builder agents are archived per epic only after a two-stage closeout:
+Ephemeral Reviewer and Builder agents are archived per epic only after a three-stage closeout:
 
-1. **Architect Closeout:** Reviewer requests epic review \-\> Architect verifies all child beads are closed, acceptance criteria are met, `git status --short` is clean, and `bd dolt push` succeeds \-\> Architect closes the epic (`bd close <epic_id>`) and notifies the Leader.  
-2. **Leader Archive:** After confirming the epic bead is closed and the working tree is clean, the Leader runs `paseo archive <reviewer_id>` and `paseo archive <builder_id>`, then updates the status report.
+1. **Whole-Epic Review Gate:** After the last child ticket lands, run a holistic review across the full `base..HEAD` diff (ideally in a fresh context or dedicated pass) specifically checking for cross-ticket helper duplication, schema/contract drift across components, god-function growth, leftover test scaffolding, and unresolved deferrals. Any High or Medium finding becomes a remediation bug ticket routed through Builder -> Reviewer before proceeding.  
+2. **Architect Closeout:** Reviewer requests epic review \-\> Architect verifies all child beads are closed, the Whole-Epic Review Gate is clean, acceptance criteria are met, `git status --short` is clean, and `bd dolt push` succeeds \-\> Architect closes the epic (`bd close <epic_id>`) and notifies the Leader.  
+3. **Leader Archive:** After confirming the epic bead is closed and the working tree is clean, the Leader runs `paseo archive <reviewer_id>` and `paseo archive <builder_id>`, then updates the status report.
 
 ## Supervision heartbeat
 
@@ -252,6 +266,7 @@ Whenever the Architect receives a new design or feature-scoping request:
    - **Contradicting the project's manifesto** or core invariants.
    - **Problematic for security or maintainability** (weakened trust boundaries, brittle coupling, or excessive operational complexity).
    Do not silently accommodate flawed requirements—state the concrete conflict, propose compliant alternatives, and escalate through the Leader's question form for an explicit user ruling.
+3. **Specify invariants, shared seams, and scaffolding retirement:** Include a **Standards & Invariants** section in the epic `design` field (existing utilities to extend, formatter/lint rules, localization/RBAC/portability rules, UI-thread constraints, and target-isolation rules). Put helpers shared by 2+ child tickets in an early foundation ticket, and pair any temporary test scaffolding with an explicit removal AC on the ticket that lands the real path.
 
 ## Leader status reports
 
@@ -286,5 +301,8 @@ Example format:
 - Ephemeral agents are archived before the Architect closes the epic and verifies a clean tree.
 - Builder or Reviewer questions are escalated to the user instead of being resolved autonomously by the Architect.
 - Architect asks the user directly (blocking its own tab) or accepts an ambiguous/problematic design request without running the grilling skill and challenge gate.
+- Sibling tickets copy-paste helpers or diverge on a shared schema instead of extending a shared module.
+- Test hooks or temporary UI-test shortcut verbs ship in production targets or outlive the ticket that lands the real entry point.
+- An epic closes without a holistic `base..HEAD` review across all child commits.
 
 Fix the topology or the brief, not the symptom.
